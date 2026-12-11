@@ -1,0 +1,17 @@
+version: 1
+findings:
+  - id: "javascript-dependencies::61bd64e15377"
+    skill: "javascript-dependencies"
+    source: "javascript-dependencies"
+    severity: "info"
+    title: "JavaScript/TypeScript dependency updates"
+    location: "(unknown)"
+    line: null
+    first_seen: "2026-12-11T01:07:32.969Z"
+    last_seen: "2026-12-11T01:07:32.969Z"
+    state: "new"
+    state_changed_at: "2026-12-11T01:07:32.969Z"
+    state_reason: ""
+    rationale: "/home/cyberlinn/Downloads/mmbusticket (2)/.github/modernize/.memory/runs/20261211010626/javascript/js-assessment-report.md"
+    runs:
+      - "20261211010626"
