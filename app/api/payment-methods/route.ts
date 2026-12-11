@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });

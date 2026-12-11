@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import nextEnv from '@next/env';
 import pg from 'pg';
+import { getDatabaseSslOptions } from '../lib/db-ssl.mjs';
 
 const root = process.cwd();
 const requiredTables = [
@@ -129,7 +130,7 @@ async function main() {
     connectionString,
     max: 1,
     connectionTimeoutMillis: 5000,
-    ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+    ssl: getDatabaseSslOptions(),
   });
 
   try {

@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
+import { getDatabaseSslOptions } from '../lib/db-ssl.mjs';
 
 if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL before running this script.');
 
@@ -15,7 +16,7 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < 12 |
   throw new Error('Enter a valid email and name, and a password between 12 and 72 characters.');
 }
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined });
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: getDatabaseSslOptions() });
 const client = await pool.connect();
 try {
   await client.query('BEGIN');
