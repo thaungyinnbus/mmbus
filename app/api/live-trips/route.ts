@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { load } from 'cheerio';
 import { metric } from '@vercel/functions';
+import { isDatabaseConfigured, pool } from '@/lib/db';
 
 const SOURCE_ORIGIN = 'https://www.mmbusticket.com';
 const MAX_RESPONSE_SIZE = 2_000_000;
@@ -73,12 +74,12 @@ export async function GET(request: NextRequest) {
       .map((element) => {
         const card = $(element);
         const rawBookingHref = card.find('.area-action a.btn').attr('href');
-        let bookingUrl: string | null = null;
+        let providerTripId: string | null = null;
 
         if (rawBookingHref) {
           const parsedBookingUrl = new URL(rawBookingHref, SOURCE_ORIGIN);
           if (parsedBookingUrl.origin === SOURCE_ORIGIN && parsedBookingUrl.pathname.startsWith('/main/trip/')) {
-            bookingUrl = parsedBookingUrl.toString();
+            providerTripId = parsedBookingUrl.pathname.slice('/main/trip/'.length).split('/')[0] || null;
           }
         }
 
@@ -96,7 +97,8 @@ export async function GET(request: NextRequest) {
         const price = Number(priceText.replace(/[^\d.]/g, ''));
 
         return {
-          id: rawBookingHref || `${card.attr('data-operator-id')}-${departureAndArrival[0] || ''}`,
+          id: providerTripId || `${card.attr('data-operator-id')}-${departureAndArrival[0] || ''}`,
+          providerTripId,
           operatorId: card.attr('data-operator-id') || '',
           operatorName: card.find('.area-operator-info .mb-2 small').first().text().trim(),
           operatorLogoUrl,
@@ -111,13 +113,68 @@ export async function GET(request: NextRequest) {
           features: card.find('.operator-tag-seat-selection').toArray().map((feature) =>
             $(feature).text().replace(/\s+/g, ' ').trim(),
           ),
-          bookingUrl,
         };
       });
 
+    let localTrips = new Map<string, { id: string; availableSeats: number }>();
+    let bookingUnavailableMessage = 'This trip has not been synced to local inventory.';
+    if (!isDatabaseConfigured()) {
+      bookingUnavailableMessage = 'Local booking is unavailable because the database is not configured.';
+    } else {
+      const providerTripIds = Array.from(new Set(
+        trips.flatMap((trip) => trip.providerTripId ? [trip.providerTripId] : []),
+      ));
+
+      if (providerTripIds.length > 0) {
+        try {
+          const { rows } = await pool.query<{
+            id: string;
+            provider_trip_id: string;
+            available_seats: number;
+          }>(
+            `SELECT t.id, t.provider_trip_id,
+                    (SELECT count(*)::int
+                     FROM seats s
+                     WHERE s.trip_id = t.id AND s.status = 'available') AS available_seats
+             FROM trips t
+             WHERE t.provider_trip_id = ANY($1::text[])
+               AND t.status = 'scheduled'
+               AND (t.departure_time AT TIME ZONE 'Asia/Yangon')::date = $2::date`,
+            [providerTripIds, date],
+          );
+          localTrips = new Map(
+            rows.map((trip) => [
+              trip.provider_trip_id,
+              { id: trip.id, availableSeats: trip.available_seats },
+            ]),
+          );
+        } catch (error) {
+          console.error('Failed to match live trips to local booking inventory.', error);
+          bookingUnavailableMessage = 'Local booking inventory could not be checked.';
+        }
+      }
+    }
+
+    const tripsWithLocalBooking = trips.map((trip) => {
+      const localTrip = trip.providerTripId ? localTrips.get(trip.providerTripId) : undefined;
+      const bookingUrl = localTrip && localTrip.availableSeats >= seats
+        ? `/trip/${encodeURIComponent(localTrip.id)}?seats=${seats}&foreigner=${foreignerParam}`
+        : null;
+
+      return {
+        ...trip,
+        bookingUrl,
+        bookingMessage: bookingUrl
+          ? null
+          : localTrip
+            ? 'Not enough locally available seats for this trip.'
+            : bookingUnavailableMessage,
+      };
+    });
+
     outcome = 'success';
     return NextResponse.json(
-      { source: 'MMBusTicket', trips },
+      { source: 'MMBusTicket', trips: tripsWithLocalBooking },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } },
     );
   } catch (error) {

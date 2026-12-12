@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS trips (
   base_price numeric(12,2) NOT NULL CHECK (base_price >= 0),
   foreigner_price numeric(12,2) CHECK (foreigner_price IS NULL OR foreigner_price >= 0),
   available_seats integer NOT NULL DEFAULT 0 CHECK (available_seats >= 0),
+  provider_trip_id text,
   status text NOT NULL DEFAULT 'scheduled',
   notes text,
   created_at timestamptz NOT NULL DEFAULT now()

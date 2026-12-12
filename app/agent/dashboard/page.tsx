@@ -201,7 +201,9 @@ export default function AgentDashboardPage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Pending Payouts</span>
-                <span className="text-amber-400 font-semibold">{stats?.pendingPayouts || 0}</span>
+                <span className="text-amber-400 font-semibold">
+                  MMK {formatCurrency(stats?.pendingPayouts || 0)}
+                </span>
               </div>
             </div>
           </div>

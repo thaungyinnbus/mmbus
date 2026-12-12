@@ -31,6 +31,7 @@ export default function AdminDashboardPage() {
         totalPassengers: data.totalPassengers,
         activeOperators: data.activeOperators,
         activeAgents: data.activeAgents,
+        unverifiedAgents: data.unverifiedAgents,
         pendingRefunds: data.pendingRefunds,
         totalWalletBalance: data.totalWalletBalance,
         todayBookings: data.todayBookings,
@@ -188,7 +189,9 @@ export default function AdminDashboardPage() {
                 className="flex items-center justify-between p-3 bg-teal-500/10 border border-teal-500/20 rounded-xl hover:bg-teal-500/20 transition-colors"
               >
                 <span className="text-teal-300">Agent Verifications</span>
-                <span className="bg-teal-500 text-white px-2 py-1 rounded-lg text-sm font-medium">0</span>
+                <span className="bg-teal-500 text-white px-2 py-1 rounded-lg text-sm font-medium">
+                  {stats?.unverifiedAgents ?? 0}
+                </span>
               </Link>
             </div>
           </div>

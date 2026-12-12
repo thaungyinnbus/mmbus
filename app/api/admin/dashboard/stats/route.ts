@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
 import { requirePermission } from '@/lib/rbac';
+import { metric } from '@vercel/functions';
+import { ADMIN_DASHBOARD_STATS_SQL, ADMIN_RECENT_BOOKINGS_SQL } from '@/lib/dashboard-queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,47 +14,34 @@ export async function GET() {
     return NextResponse.json({ error: error instanceof Error && error.message === 'UNAUTHORIZED' ? 'Authentication required.' : 'Forbidden.' }, { status: error instanceof Error && error.message === 'UNAUTHORIZED' ? 401 : 403 });
   }
 
+  const startedAt = performance.now();
+  let outcome: 'success' | 'error' = 'error';
   try {
-    const [bookingStats, counts, refunds, recent] = await Promise.all([
-      pool.query(`
-        SELECT count(*)::int AS total_bookings,
-               count(*) FILTER (WHERE created_at >= date_trunc('day', now()))::int AS today_bookings,
-               count(*) FILTER (WHERE status <> 'cancelled' AND payment_status IN ('paid', 'verified'))::int AS revenue_bookings,
-               coalesce(sum(total_amount) FILTER (WHERE status <> 'cancelled' AND payment_status IN ('paid', 'verified')), 0)::numeric AS total_revenue,
-               coalesce(sum(total_amount) FILTER (WHERE created_at >= date_trunc('day', now()) AND status <> 'cancelled' AND payment_status IN ('paid', 'verified')), 0)::numeric AS today_revenue,
-               coalesce(sum(cardinality(seat_numbers)) FILTER (WHERE status <> 'cancelled'), 0)::int AS total_passengers
-        FROM bookings
-      `),
-      pool.query(`
-        SELECT (SELECT count(*)::int FROM operators WHERE is_active) AS active_operators,
-               (SELECT count(*)::int FROM agents WHERE is_active) AS active_agents,
-               (SELECT coalesce(sum(balance), 0)::numeric FROM wallets WHERE is_active) AS total_wallet_balance
-      `),
-      pool.query(`SELECT count(*)::int AS pending_refunds FROM refund_requests WHERE status = 'pending'`),
-      pool.query(`
-        SELECT id, booking_reference, passenger_name, passenger_phone, seat_numbers,
-               total_amount, payment_status, status, created_at
-        FROM bookings
-        ORDER BY created_at DESC
-        LIMIT 10
-      `),
+    const [bookingStats, recent] = await Promise.all([
+      pool.query(ADMIN_DASHBOARD_STATS_SQL),
+      pool.query(ADMIN_RECENT_BOOKINGS_SQL),
     ]);
     const b = bookingStats.rows[0];
-    const c = counts.rows[0];
+    outcome = 'success';
     return NextResponse.json({
       totalBookings: Number(b.total_bookings),
       todayBookings: Number(b.today_bookings),
       totalRevenue: Number(b.total_revenue),
       todayRevenue: Number(b.today_revenue),
       totalPassengers: Number(b.total_passengers),
-      activeOperators: Number(c.active_operators),
-      activeAgents: Number(c.active_agents),
-      pendingRefunds: Number(refunds.rows[0].pending_refunds),
-      totalWalletBalance: Number(c.total_wallet_balance),
+      activeOperators: Number(b.active_operators),
+      activeAgents: Number(b.active_agents),
+      unverifiedAgents: Number(b.unverified_agents),
+      pendingRefunds: Number(b.pending_refunds),
+      totalWalletBalance: Number(b.total_wallet_balance),
       monthlyGrowth: null,
       recentBookings: recent.rows,
     });
-  } catch {
+  } catch (error) {
+    console.error('Unable to load admin dashboard aggregates.', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Unable to load dashboard data.' }, { status: 500 });
+  } finally {
+    metric('dashboard.request', 1, { dashboard: 'admin', outcome });
+    metric('dashboard.duration_ms', performance.now() - startedAt, { dashboard: 'admin' });
   }
 }

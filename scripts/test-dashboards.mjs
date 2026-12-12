@@ -20,6 +20,7 @@ try {
     '--types', 'node',
     '--outDir', output,
     'lib/dashboard-metrics.ts',
+    'lib/dashboard-queries.ts',
     'tests/dashboard-metrics.test.ts',
   ], { cwd: root, encoding: 'utf8' });
 

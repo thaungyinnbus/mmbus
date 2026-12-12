@@ -84,6 +84,11 @@ async function setupDatabase(client, applySupabaseLockdown) {
         enabled: true,
       },
       {
+        name: '202612120001_provider_trip_mapping',
+        filename: 'migrations/202612120001_provider_trip_mapping.sql',
+        enabled: true,
+      },
+      {
         name: '202606280002_supabase_api_lockdown',
         filename: 'migrations/202606280002_supabase_api_lockdown.sql',
         enabled: applySupabaseLockdown,

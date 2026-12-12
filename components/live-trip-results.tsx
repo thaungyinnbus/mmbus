@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertCircle, Bus, Clock, ExternalLink, MapPin } from 'lucide-react';
+import { AlertCircle, Bus, Clock, MapPin } from 'lucide-react';
 
 interface LiveTrip {
   id: string;
@@ -18,6 +18,7 @@ interface LiveTrip {
   notes: string;
   features: string[];
   bookingUrl: string | null;
+  bookingMessage: string | null;
 }
 
 interface LiveTripResultsProps {
@@ -77,7 +78,7 @@ export function LiveTripResults({ from, to, date, seats, isForeigner, vehicleTyp
             Live trips from MMBusTicket
           </h2>
           <p className="text-sm text-slate-400">
-            Current schedules and fares from the provider. Booking and seat availability are confirmed on their site.
+            Current schedules and fares from the provider. Trips with synced local seats can be booked here.
           </p>
         </div>
         {!loading && !error && (
@@ -147,14 +148,12 @@ export function LiveTripResults({ from, to, date, seats, isForeigner, vehicleTyp
                   {trip.bookingUrl ? (
                     <a
                       href={trip.bookingUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-500"
                     >
-                      View & book <ExternalLink className="h-4 w-4" />
+                      Select seats & book
                     </a>
                   ) : (
-                    <span className="text-xs text-slate-400">Booking link unavailable</span>
+                    <span className="text-xs text-slate-400">{trip.bookingMessage}</span>
                   )}
                 </div>
               </div>

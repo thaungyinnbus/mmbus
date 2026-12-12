@@ -430,7 +430,8 @@ export interface DashboardStats {
   totalWalletBalance: number;
   todayBookings: number;
   todayRevenue: number;
-  monthlyGrowth: number;
+  monthlyGrowth: number | null;
+  unverifiedAgents: number;
 }
 
 export interface ChartData {

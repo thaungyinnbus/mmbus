@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
 import { requireOperatorAccess } from '@/lib/rbac';
+import { metric } from '@vercel/functions';
+import {
+  OPERATOR_DASHBOARD_STATS_SQL,
+  OPERATOR_RECENT_BOOKINGS_SQL,
+  OPERATOR_UPCOMING_TRIPS_SQL,
+} from '@/lib/dashboard-queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,30 +21,16 @@ export async function GET() {
   if (user?.role === 'super_admin' || user?.role === 'admin') {
     return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
   }
+  const startedAt = performance.now();
+  let outcome: 'success' | 'error' = 'error';
   try {
-    const [stats, trips, upcoming, recent] = await Promise.all([
-      pool.query(`
-        SELECT (SELECT count(*)::int FROM buses WHERE operator_id = $1) AS total_buses,
-               (SELECT count(*)::int FROM trips WHERE operator_id = $1) AS total_trips,
-               (SELECT count(*)::int FROM trips WHERE operator_id = $1 AND status = 'scheduled' AND departure_time > now()) AS upcoming_trips,
-               (SELECT count(*)::int FROM trips WHERE operator_id = $1 AND status = 'scheduled') AS active_trips,
-               (SELECT count(*)::int FROM bookings WHERE operator_id = $1 AND status <> 'cancelled') AS total_bookings,
-               (SELECT count(*)::int FROM bookings WHERE operator_id = $1 AND status <> 'cancelled' AND created_at >= date_trunc('day', now())) AS today_bookings,
-               (SELECT coalesce(sum(total_amount), 0)::numeric FROM bookings WHERE operator_id = $1 AND status <> 'cancelled' AND payment_status IN ('paid', 'verified')) AS total_revenue,
-               (SELECT coalesce(sum(total_amount), 0)::numeric FROM bookings WHERE operator_id = $1 AND status <> 'cancelled' AND payment_status IN ('paid', 'verified') AND created_at >= date_trunc('day', now())) AS today_revenue
-      `, [operatorId]),
-      pool.query(`SELECT id, route_id, departure_time, status FROM trips WHERE operator_id = $1 ORDER BY departure_time ASC LIMIT 250`, [operatorId]),
-      pool.query(`SELECT id, route_id, departure_time FROM trips WHERE operator_id = $1 AND status = 'scheduled' AND departure_time > now() ORDER BY departure_time ASC LIMIT 5`, [operatorId]),
-      pool.query(`
-        SELECT id, booking_reference, passenger_name, passenger_phone, seat_numbers,
-               total_amount, payment_status, status, created_at
-        FROM bookings
-        WHERE operator_id = $1
-        ORDER BY created_at DESC
-        LIMIT 10
-      `, [operatorId]),
+    const [stats, upcoming, recent] = await Promise.all([
+      pool.query(OPERATOR_DASHBOARD_STATS_SQL, [operatorId]),
+      pool.query(OPERATOR_UPCOMING_TRIPS_SQL, [operatorId]),
+      pool.query(OPERATOR_RECENT_BOOKINGS_SQL, [operatorId]),
     ]);
     const s = stats.rows[0];
+    outcome = 'success';
     return NextResponse.json({
       totalBuses: Number(s.total_buses),
       totalTrips: Number(s.total_trips),
@@ -48,11 +40,14 @@ export async function GET() {
       todayRevenue: Number(s.today_revenue),
       activeTrips: Number(s.active_trips),
       upcomingTrips: Number(s.upcoming_trips),
-      trips: trips.rows,
       upcomingTripRows: upcoming.rows,
       recentBookings: recent.rows,
     });
-  } catch {
+  } catch (error) {
+    console.error('Unable to load operator dashboard aggregates.', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Unable to load operator dashboard data.' }, { status: 500 });
+  } finally {
+    metric('dashboard.request', 1, { dashboard: 'operator', outcome });
+    metric('dashboard.duration_ms', performance.now() - startedAt, { dashboard: 'operator' });
   }
 }
