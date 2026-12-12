@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { load } from 'cheerio';
 import { metric } from '@vercel/functions';
 import { isDatabaseConfigured, pool } from '@/lib/db';
+import { adaptBusApiTrips } from '@/lib/live-trip-adapter';
 
-const SOURCE_ORIGIN = 'https://www.mmbusticket.com';
-const MAX_RESPONSE_SIZE = 2_000_000;
+const BUSAPI_BASE_URL = process.env.BUSAPI_BASE_URL || 'https://busapi-eight.vercel.app';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const maxDuration = 30;
 
 export async function GET(request: NextRequest) {
   const search = request.nextUrl.searchParams;
@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
   const date = search.get('date') || '';
   const seats = Number(search.get('seats') || '1');
   const foreignerParam = search.get('foreigner') || 'false';
-  const vehicleType = search.get('vehicleType') || 'express';
+  const vehicleTypeParam = search.get('vehicleType') || 'express';
+  const vehicleType = vehicleTypeParam === 'small' ? 'small' : 'express';
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
 
   if (
@@ -31,90 +32,39 @@ export async function GET(request: NextRequest) {
     seats < 1 ||
     seats > 8 ||
     !['true', 'false'].includes(foreignerParam) ||
-    !['express', 'small'].includes(vehicleType)
+    !['express', 'small'].includes(vehicleTypeParam)
   ) {
     return NextResponse.json({ error: 'Invalid trip search parameters.' }, { status: 400 });
   }
 
-  const sourceUrl = new URL('/main/tripResultsFragment', SOURCE_ORIGIN);
-  sourceUrl.searchParams.set('sourceId', from);
-  sourceUrl.searchParams.set('destId', to);
-  sourceUrl.searchParams.set('date', date);
-  sourceUrl.searchParams.set('numSeats', String(seats));
-  sourceUrl.searchParams.set('isForeigner', foreignerParam);
-  sourceUrl.searchParams.set('vehicleType', vehicleType);
-
   const startedAt = performance.now();
   let outcome: 'success' | 'error' = 'error';
   try {
+    const sourceUrl = new URL('/api/trips', BUSAPI_BASE_URL);
+    sourceUrl.searchParams.set('from_city', from);
+    sourceUrl.searchParams.set('to_city', to);
+    sourceUrl.searchParams.set('date', date);
+    sourceUrl.searchParams.set('seats', String(seats));
+    sourceUrl.searchParams.set('foreigner', foreignerParam);
+    sourceUrl.searchParams.set('vehicle_type', vehicleType);
+
     const response = await fetch(sourceUrl, {
-      headers: {
-        Accept: 'text/html',
-        'HX-Request': 'true',
-        'User-Agent': 'MMBusTicket live trip search',
-      },
-      signal: AbortSignal.timeout(12_000),
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(27_000),
       cache: 'no-store',
     });
 
     if (!response.ok) {
-      console.error('Live trip provider returned an unsuccessful response.', response.status);
+      console.error('Busapi returned an unsuccessful response.', response.status);
       return NextResponse.json({ error: 'Live trip data is temporarily unavailable.' }, { status: 502 });
     }
 
-    const html = await response.text();
-    if (html.length > MAX_RESPONSE_SIZE) {
-      console.error('Live trip provider response exceeded the size limit.');
+    const result: unknown = await response.json();
+    const trips = adaptBusApiTrips(result, from, to, vehicleType);
+    if (!trips) {
+      console.error('Busapi returned an unexpected trip response.');
       return NextResponse.json({ error: 'Live trip data is temporarily unavailable.' }, { status: 502 });
     }
-
-    const $ = load(html);
-    const trips = $('div.trip-result[data-operator-id]')
-      .toArray()
-      .map((element) => {
-        const card = $(element);
-        const rawBookingHref = card.find('.area-action a.btn').attr('href');
-        let providerTripId: string | null = null;
-
-        if (rawBookingHref) {
-          const parsedBookingUrl = new URL(rawBookingHref, SOURCE_ORIGIN);
-          if (parsedBookingUrl.origin === SOURCE_ORIGIN && parsedBookingUrl.pathname.startsWith('/main/trip/')) {
-            providerTripId = parsedBookingUrl.pathname.slice('/main/trip/'.length).split('/')[0] || null;
-          }
-        }
-
-        const rawLogoUrl = card.find('.area-operator-info img.operator-logo').attr('src');
-        let operatorLogoUrl: string | null = null;
-        if (rawLogoUrl) {
-          const parsedLogoUrl = new URL(rawLogoUrl, SOURCE_ORIGIN);
-          if (parsedLogoUrl.protocol === 'https:') operatorLogoUrl = parsedLogoUrl.toString();
-        }
-
-        const departureAndArrival = card.find('.waypoint-schedule').toArray().map((schedule) =>
-          $(schedule).text().replace(/\s+/g, ' ').trim(),
-        );
-        const priceText = card.find('.area-action .lead.text-success').text().replace(/\s+/g, ' ').trim();
-        const price = Number(priceText.replace(/[^\d.]/g, ''));
-
-        return {
-          id: providerTripId || `${card.attr('data-operator-id')}-${departureAndArrival[0] || ''}`,
-          providerTripId,
-          operatorId: card.attr('data-operator-id') || '',
-          operatorName: card.find('.area-operator-info .mb-2 small').first().text().trim(),
-          operatorLogoUrl,
-          departureTime: card.find('.trip-result-content-title .lead').first().text().trim(),
-          departureSchedule: departureAndArrival[0] || '',
-          arrivalSchedule: departureAndArrival[1] || '',
-          busType: card.find('.trip-result-content-title > span.font-weight-bold').first().text().trim(),
-          route: card.find('.area-trip-info > .mt-2 small').first().text().replace(/\s+/g, ' ').trim(),
-          duration: card.find('.area-trip-info .small.text-muted').text().replace(/\s+/g, ' ').trim(),
-          price: Number.isFinite(price) ? price : null,
-          notes: card.find('.card-footer .text-muted').text().replace(/\s+/g, ' ').trim(),
-          features: card.find('.operator-tag-seat-selection').toArray().map((feature) =>
-            $(feature).text().replace(/\s+/g, ' ').trim(),
-          ),
-        };
-      });
 
     let localTrips = new Map<string, { id: string; availableSeats: number }>();
     let bookingUnavailableMessage = 'This trip has not been synced to local inventory.';
@@ -178,10 +128,10 @@ export async function GET(request: NextRequest) {
       { headers: { 'Cache-Control': 'no-store, max-age=0' } },
     );
   } catch (error) {
-    console.error('Failed to retrieve live trips from the provider.', error);
+    console.error('Failed to retrieve live trips from Busapi.', error);
     return NextResponse.json({ error: 'Live trip data is temporarily unavailable.' }, { status: 502 });
   } finally {
-    metric('live_trips.provider_request', 1, { provider: 'mmbusticket', outcome });
-    metric('live_trips.provider_duration_ms', performance.now() - startedAt, { provider: 'mmbusticket' });
+    metric('live_trips.provider_request', 1, { provider: 'busapi', outcome });
+    metric('live_trips.provider_duration_ms', performance.now() - startedAt, { provider: 'busapi' });
   }
 }

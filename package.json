@@ -11,6 +11,7 @@
     "test:auth": "node scripts/test-auth.mjs",
     "test:rbac": "node scripts/test-rbac.mjs",
     "test:dashboards": "node scripts/test-dashboards.mjs",
+    "test:live-trips": "node scripts/test-live-trip-adapter.mjs",
     "test:payments": "node scripts/test-manual-payments.mjs",
     "db:setup": "node scripts/setup-database.mjs",
     "db:check": "node scripts/setup-database.mjs --check",

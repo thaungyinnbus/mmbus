@@ -2,6 +2,13 @@
 # mmbusticket
 # mmbus
 
+## Live schedules
+
+The search page gets live schedules from the Busapi deployment configured by
+`BUSAPI_BASE_URL`. Busapi returns schedule data only; booking links are created
+by the main app only when a provider trip ID matches synced local trip and seat
+inventory.
+
 ## Booking live trips locally
 
 Live provider results link to the local seat-selection flow only after their local
