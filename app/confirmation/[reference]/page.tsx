@@ -200,7 +200,7 @@ Booked via MM-BusTicket Pro
       < Footer />
       </div>
     );
-}
+  }
 
 return (
   <div className= "min-h-screen flex flex-col" >
@@ -214,27 +214,30 @@ return (
           <CheckCircle2 className="h-10 w-10 text-white" />
             </div>
             < h1 className = "text-3xl md:text-4xl font-bold text-white mb-2" >
-            { isPaymentVerified
+            {
+              isPaymentVerified
               ? 'Booking Confirmed!'
-              : paymentStatus === 'under_review' || paymentStatus === 'pending'
-                ? 'Payment Submitted — Under Review'
-                : paymentStatus === 'rejected'
-                  ? 'Payment Rejected — Please Retry'
-                  : paymentStatus === 'expired' || booking?.status === 'cancelled'
-                    ? 'Booking Expired'
-                    : 'Booking Received — Payment Pending'}
-</h1>
-  < p className = "text-slate-400" >
-    {isPaymentVerified
-      ? `Booking details are saved for ${booking?.passenger_phone}`
+                : paymentStatus === 'under_review' || paymentStatus === 'pending'
+                  ? 'Payment Submitted — Under Review'
+                  : paymentStatus === 'rejected'
+                    ? 'Payment Rejected — Please Retry'
+                    : paymentStatus === 'expired' || booking?.status === 'cancelled'
+                      ? 'Booking Expired'
+                      : 'Booking Received — Payment Pending'
+            }
+              </h1>
+              < p className = "text-slate-400" >
+                {
+                  isPaymentVerified
+                  ? `Booking details are saved for ${booking?.passenger_phone}`
       : `Payment status: ${paymentStatusLabel}. This booking is not confirmed until payment is verified.`}
-      </p>
-  {loadError && <p role="status" className="mt-2 text-sm text-amber-300">Status refresh issue: {loadError}</p>}
-      </div>
+</p>
+{ loadError && <p role="status" className = "mt-2 text-sm text-amber-300" > Status refresh issue: { loadError } </p> }
+</div>
 
-          {/* E-Ticket Card */ }
-  < div className = "bg-slate-900/80 backdrop-blur-xl rounded-2xl border border-slate-700/50 overflow-hidden shadow-2xl" >
-  {/* Header */ }
+{/* E-Ticket Card */ }
+<div className = "bg-slate-900/80 backdrop-blur-xl rounded-2xl border border-slate-700/50 overflow-hidden shadow-2xl" >
+{/* Header */ }
   < div className = "bg-gradient-to-r from-orange-500 to-orange-600 px-6 py-4 flex items-center justify-between" >
     <div className="flex items-center gap-3" >
       <Bus className="h-6 w-6 text-white" />
@@ -347,7 +350,7 @@ className = "p-1 hover:bg-orange-400 rounded transition-colors"
 
 {/* Total amount */ }
 <div className="flex items-center justify-between py-4 px-4 bg-gradient-to-r from-orange-500/10 to-teal-500/10 rounded-xl border border-orange-500/20" >
-  <span className="text-slate-300 font-medium" > { isPaymentVerified ? 'Total Paid' : 'Total Amount'}</span>
+  <span className="text-slate-300 font-medium" > { isPaymentVerified? 'Total Paid': 'Total Amount' } </span>
     < span className = "text-2xl font-bold text-orange-500" >
       MMK { formatPrice(booking?.total_amount || 0) }
 </span>
@@ -357,38 +360,45 @@ className = "p-1 hover:bg-orange-400 rounded transition-colors"
 <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4" >
   <h4 className="font-medium text-amber-400 mb-2" > Important Information </h4>
     < ul className = "text-sm text-amber-200 space-y-1" >
-      {isPaymentVerified
-        ? <li>Please arrive at the bus station 45 minutes before departure.</li>
-        : <li>This booking is not a boarding ticket until payment is verified.</li>}
-        < li > { isPaymentVerified ? 'Present this e-ticket and valid ID to board.' : paymentStatus === 'rejected' ? 'The payment was rejected. Submit a new transaction with proof before boarding.' : paymentStatus === 'expired' ? 'This booking has expired and the seats may have been released.' : 'Your payment is awaiting verification by an administrator.'}</li>
-          < li > { booking?.is_foreigner? 'Ensure you have Immigration Form C ready.': 'NRC is required for verification.' } </li>
-          {!isPaymentVerified && paymentStatus !== 'expired' && (
-            <li><Link href={`/payment/${bookingReference}`} className="font-medium text-orange-300 underline">Open payment and status details</Link></li>
-          )}
-          </ul>
+    {
+      isPaymentVerified
+        ?<li>Please arrive at the bus station 45 minutes before departure.</li>
+        : < li > This booking is not a boarding ticket until payment is verified.</li>}
+<li>{ isPaymentVerified? 'Present this e-ticket and valid ID to board.': paymentStatus === 'rejected' ? 'The payment was rejected. Submit a new transaction with proof before boarding.' : paymentStatus === 'expired' ? 'This booking has expired and the seats may have been released.' : 'Your payment is awaiting verification by an administrator.' } </li>
+  < li > { booking?.is_foreigner? 'Ensure you have Immigration Form C ready.': 'NRC is required for verification.' } </li>
+{
+  !isPaymentVerified && paymentStatus !== 'expired' && (
+    <li><Link href={`/payment/${bookingReference}`} className="font-medium text-orange-300 underline">Open payment and status details</Link></li>
+          )
+}
+</ul>
+  </div>
+{
+  paymentHistory.length > 0 && (
+    <section aria-label="Payment history" className="rounded-xl border border-slate-700/50 bg-slate-800/40 p-4">
+      <h3 className="mb-3 font-semibold text-white" > Payment history </h3>
+        < ul className = "space-y-3" >
+        {
+          paymentHistory.map((payment) => (
+            <li key= { payment.id } className = "border-b border-slate-700/50 pb-3 last:border-0 last:pb-0" >
+            <div className="flex flex-wrap items-center justify-between gap-2" >
+          <span className="text-sm font-medium text-white" > { payment.payment_method || 'Manual payment' } </span>
+          < span className = "text-sm capitalize text-amber-300" > { payment.payment_status.replaceAll('_', ' ') } </span>
           </div>
-          {paymentHistory.length > 0 && (
-            <section aria-label="Payment history" className="rounded-xl border border-slate-700/50 bg-slate-800/40 p-4">
-              <h3 className="mb-3 font-semibold text-white">Payment history</h3>
-              <ul className="space-y-3">
-                {paymentHistory.map((payment) => (
-                  <li key={payment.id} className="border-b border-slate-700/50 pb-3 last:border-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-white">{payment.payment_method || 'Manual payment'}</span>
-                      <span className="text-sm capitalize text-amber-300">{payment.payment_status.replaceAll('_', ' ')}</span>
-                    </div>
-                    <p className="mt-1 break-all text-sm text-slate-400">Reference: {payment.transaction_ref || 'Not submitted'}</p>
-                    <p className="text-xs text-slate-500">
-                      {payment.amount ? `${payment.currency} ${formatPrice(Number(payment.amount))} · ` : ''}
-                      {format(new Date(payment.created_at), 'MMM d, yyyy h:mm a')}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              {loadError && <p role="status" className="mt-3 text-xs text-amber-300">Status refresh issue: {loadError}</p>}
-            </section>
+          < p className = "mt-1 break-all text-sm text-slate-400" > Reference: { payment.transaction_ref || 'Not submitted' } </p>
+          < p className = "text-xs text-slate-500" >
+          { payment.amount ? `${payment.currency} ${formatPrice(Number(payment.amount))} · ` : '' }
+                      { format(new Date(payment.created_at), 'MMM d, yyyy h:mm a')
+        }
+          </p>
+          </li>
+                ))
+}
+</ul>
+{ loadError && <p role="status" className = "mt-3 text-xs text-amber-300" > Status refresh issue: { loadError } </p> }
+</section>
           )}
-          </div>
+</div>
 
 {/* Actions */ }
 <div className="grid grid-cols-3 gap-3 p-4 border-t border-slate-700/50 bg-slate-800/30" >
@@ -420,7 +430,7 @@ className = "flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-slate-700/
 <div className="mt-8 text-center" >
   <p className="text-slate-400 mb-2" > Need help with your booking ? </p>
     < a
-              href = "tel:09777111811"
+              href = "tel:09 4040 40008"
 className = "inline-flex items-center gap-2 text-teal-400 hover:text-teal-300 transition-colors"
   >
   <Phone className="h-4 w-4" />
