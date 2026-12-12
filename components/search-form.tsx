@@ -14,10 +14,19 @@ interface SearchFormProps {
   initialDate?: string;
   initialSeats?: number;
   initialForeigner?: boolean;
+  searchType?: 'express' | 'small';
   compact?: boolean;
 }
 
-export function SearchForm({ initialFrom, initialTo, initialDate, initialSeats = 1, initialForeigner = false, compact = false }: SearchFormProps) {
+export function SearchForm({
+  initialFrom,
+  initialTo,
+  initialDate,
+  initialSeats = 1,
+  initialForeigner = false,
+  searchType = 'express',
+  compact = false,
+}: SearchFormProps) {
   const router = useRouter();
   const { t, language } = useLanguage();
   const [cities, setCities] = useState<City[]>([]);
@@ -79,12 +88,15 @@ export function SearchForm({ initialFrom, initialTo, initialDate, initialSeats =
       date: departureDate,
       seats: numberOfSeats.toString(),
       foreigner: isForeigner.toString(),
+      searchType,
     });
 
     router.push(`/search?${params.toString()}`);
   };
 
   const popularCities = cities.filter(c => c.is_popular);
+  const hasFromCity = cities.some(city => city.name === fromCity);
+  const hasToCity = cities.some(city => city.name === toCity);
 
   if (compact) {
     return (
@@ -103,6 +115,7 @@ export function SearchForm({ initialFrom, initialTo, initialDate, initialSeats =
               required
             >
               <option value="">{t('selectCity')}</option>
+              {fromCity && !hasFromCity && <option value={fromCity}>{fromCity}</option>}
               {popularCities.length > 0 && (
                 <optgroup label={language === 'my' ? 'လူကြိုက်များ' : 'Popular'}>
                   {popularCities.map((city) => (
@@ -143,6 +156,7 @@ export function SearchForm({ initialFrom, initialTo, initialDate, initialSeats =
               required
             >
               <option value="">{t('selectCity')}</option>
+              {toCity && !hasToCity && <option value={toCity}>{toCity}</option>}
               {popularCities.length > 0 && (
                 <optgroup label={language === 'my' ? 'လူကြိုက်များ' : 'Popular'}>
                   {popularCities.map((city) => (
@@ -235,6 +249,7 @@ export function SearchForm({ initialFrom, initialTo, initialDate, initialSeats =
               required
             >
               <option value="">{language === 'my' ? 'ထွက်ရာမြို့ရွေးပါ' : 'Select departure city'}</option>
+              {fromCity && !hasFromCity && <option value={fromCity}>{fromCity}</option>}
               {popularCities.length > 0 && (
                 <optgroup label={language === 'my' ? 'လူကြိုက်များ' : 'Popular'}>
                   {popularCities.map((city) => (
@@ -285,6 +300,7 @@ export function SearchForm({ initialFrom, initialTo, initialDate, initialSeats =
               required
             >
               <option value="">{language === 'my' ? 'ရောက်ရာမြို့ရွေးပါ' : 'Select arrival city'}</option>
+              {toCity && !hasToCity && <option value={toCity}>{toCity}</option>}
               {popularCities.length > 0 && (
                 <optgroup label={language === 'my' ? 'လူကြိုက်များ' : 'Popular'}>
                   {popularCities.map((city) => (

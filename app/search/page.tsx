@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { SearchForm } from '@/components/search-form';
+import { LiveTripResults } from '@/components/live-trip-results';
 import { database } from '@/lib/db-client';
 import { Trip, Operator, Bus as BusType, City, Route } from '@/lib/types';
 import { useLanguage } from '@/hooks/use-language';
@@ -22,14 +23,16 @@ interface TripResult {
 
 function SearchResults() {
   const searchParams = useSearchParams();
-  const from = searchParams.get('from') || 'Yangon';
-  const to = searchParams.get('to') || 'Mandalay';
-  const date = searchParams.get('date') || format(new Date(), 'yyyy-MM-dd');
-  const parsedSeats = Number(searchParams.get('seats') || '1');
+  const from = searchParams.get('from') || searchParams.get('sourceId') || 'Yangon';
+  const to = searchParams.get('to') || searchParams.get('destinationId') || 'Mandalay';
+  const date = searchParams.get('date') || searchParams.get('departureDate') || format(new Date(), 'yyyy-MM-dd');
+  const parsedSeats = Number(searchParams.get('seats') || searchParams.get('numberOfSeats') || '1');
   const seats = Number.isInteger(parsedSeats) && parsedSeats >= 1 && parsedSeats <= 8 ? parsedSeats : 1;
+  const requestedVehicleType = searchParams.get('vehicleType') || searchParams.get('searchType') || 'express';
+  const vehicleType = requestedVehicleType === 'small' ? 'small' : 'express';
   const parsedDate = parseISO(date);
   const validDate = isValid(parsedDate) && format(parsedDate, 'yyyy-MM-dd') === date;
-  const isForeigner = searchParams.get('foreigner') === 'true';
+  const isForeigner = (searchParams.get('foreigner') || searchParams.get('isForeigner')) === 'true';
   const { t, language } = useLanguage();
 
   const [loading, setLoading] = useState(true);
@@ -204,6 +207,7 @@ function SearchResults() {
             initialDate={date}
             initialSeats={seats}
             initialForeigner={isForeigner}
+            searchType={vehicleType}
             compact
           />
         </div>
@@ -211,6 +215,16 @@ function SearchResults() {
 
       <main className="flex-1 py-8">
         <div className="container mx-auto px-4">
+          {validDate && (
+            <LiveTripResults
+              from={from}
+              to={to}
+              date={date}
+              seats={seats}
+              isForeigner={isForeigner}
+              vehicleType={vehicleType}
+            />
+          )}
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Filters Sidebar */}
             <div className="lg:w-64 shrink-0">
