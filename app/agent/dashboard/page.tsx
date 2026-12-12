@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { database } from '@/lib/db-client';
 import { useAuth } from '@/hooks/use-auth';
 import { AgentLayout } from '@/components/agent-layout';
 import {
@@ -45,36 +44,18 @@ export default function AgentDashboardPage() {
 
   const fetchStats = async (agId: string) => {
     try {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const { data: bookings } = await database
-        .from('bookings')
-        .select('*')
-        .eq('agent_id', agId)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      const { data: wallet } = await database
-        .from('wallets')
-        .select('*')
-        .eq('agent_id', agId)
-        .single();
-
-      const totalCommission = bookings?.reduce((sum, b) => sum + Number(b.agent_commission || 0), 0) || 0;
-      const todayBookings = bookings?.filter(b => new Date(b.created_at) >= today) || [];
-      const todayCommission = todayBookings.reduce((sum, b) => sum + Number(b.agent_commission || 0), 0);
-
+      const response = await fetch('/api/agent/dashboard/stats', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('Unable to load agent dashboard');
+      const data = await response.json();
       setStats({
-        totalBookings: bookings?.length || 0,
-        totalCommission,
-        todayBookings: todayBookings.length,
-        todayCommission,
-        walletBalance: wallet?.balance || 0,
-        pendingPayouts: 0,
+        totalBookings: data.totalBookings,
+        totalCommission: data.totalCommission,
+        todayBookings: data.todayBookings,
+        todayCommission: data.todayCommission,
+        walletBalance: data.walletBalance,
+        pendingPayouts: data.pendingPayouts,
       });
-
-      setRecentBookings(bookings?.slice(0, 5) || []);
+      setRecentBookings(data.recentBookings || []);
     } catch (error) {
       console.error('Error fetching stats:', error);
     }

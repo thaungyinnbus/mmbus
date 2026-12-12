@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from 'crypto';
 import { cookies } from 'next/headers';
 import { pool } from '@/lib/db';
+import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth-policy';
 
-export const SESSION_COOKIE = 'mmbus_session';
-const SESSION_MAX_AGE = 7 * 24 * 60 * 60;
+export { SESSION_COOKIE, sessionCookieOptions };
 
 export function newSessionToken() {
   return randomBytes(32).toString('base64url');
@@ -11,10 +11,6 @@ export function newSessionToken() {
 
 export function hashSessionToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
-}
-
-export function sessionCookieOptions() {
-  return { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/', maxAge: SESSION_MAX_AGE };
 }
 
 export async function createSession(userId: string) {

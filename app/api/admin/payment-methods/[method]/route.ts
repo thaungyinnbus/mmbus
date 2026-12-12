@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
+import { requirePermission } from '@/lib/rbac';
 import { normalizePaymentMethod } from '@/lib/manual-payment';
 
 export async function PUT(request: NextRequest, { params }: { params: { method: string } }) {
@@ -8,9 +9,8 @@ export async function PUT(request: NextRequest, { params }: { params: { method: 
     return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
   }
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-  if (!['admin', 'super_admin'].includes(user.role)) {
-    return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
+  try { requirePermission(user, 'gateways.manage'); } catch (error) {
+    return NextResponse.json({ error: error instanceof Error && error.message === 'UNAUTHORIZED' ? 'Authentication required.' : 'Forbidden.' }, { status: error instanceof Error && error.message === 'UNAUTHORIZED' ? 401 : 403 });
   }
 
   const method = normalizePaymentMethod(params.method);

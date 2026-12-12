@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
+import { requirePermission } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -10,9 +11,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
   }
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-  if (!['admin', 'super_admin'].includes(user.role)) {
-    return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
+  try { requirePermission(user, 'payments.view'); } catch (error) {
+    return NextResponse.json({ error: error instanceof Error && error.message === 'UNAUTHORIZED' ? 'Authentication required.' : 'Forbidden.' }, { status: error instanceof Error && error.message === 'UNAUTHORIZED' ? 401 : 403 });
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.id)) {
     return NextResponse.json({ error: 'Invalid payment ID.' }, { status: 400 });

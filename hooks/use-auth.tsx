@@ -6,10 +6,11 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import { useRouter, usePathname } from 'next/navigation';
 import { database } from '@/lib/db-client';
 import { AuthUser, AuthState, SystemRole, UserProfile, Role, Wallet } from '@/lib/types-extended';
+import { getRoleDestination } from '@/lib/auth-policy';
 
 interface AuthContextType extends AuthState {
   signUp: (email: string, password: string, name: string, phone: string) => Promise<{ error: string | null }>;
-  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: string | null; destination: '/' | '/admin/dashboard' | '/operator/dashboard' | '/agent/dashboard' }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
@@ -100,14 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // If authenticated and trying to access auth routes
     if (state.user && isAuthRoute) {
-      const dashboard = ['super_admin', 'admin'].includes(state.user.role)
-        ? '/admin/dashboard'
-        : ['operator_admin', 'operator_staff'].includes(state.user.role)
-          ? '/operator/dashboard'
-          : ['agent_admin', 'agent_staff'].includes(state.user.role)
-            ? '/agent/dashboard'
-            : '/';
-      router.push(dashboard);
+      router.push(getRoleDestination(state.user.role));
       return;
     }
 
@@ -166,12 +160,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (error) {
-        return { error: error.message };
+        return { error: error.message, destination: '/' as const };
       }
-
-      return { error: null };
+      const session = await database.auth.getSession();
+      const role = session.data.session?.user?.role as SystemRole | undefined;
+      return { error: null, destination: role ? getRoleDestination(role) : '/' };
     } catch (error) {
-      return { error: 'An unexpected error occurred' };
+      return { error: 'An unexpected error occurred', destination: '/' as const };
     }
   };
 

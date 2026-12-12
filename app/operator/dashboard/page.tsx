@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { database } from '@/lib/db-client';
 import { useAuth } from '@/hooks/use-auth';
 import { OperatorLayout } from '@/components/operator-layout';
 import {
@@ -48,49 +47,21 @@ export default function OperatorDashboardPage() {
 
   const fetchStats = async (opId: string) => {
     try {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      // Get buses count
-      const { count: busesCount } = await database
-        .from('buses')
-        .select('*', { count: 'exact', head: true })
-        .eq('operator_id', opId);
-
-      // Get trips count
-      const { data: trips } = await database
-        .from('trips')
-        .select('*')
-        .eq('operator_id', opId);
-
-      // Get bookings
-      const { data: bookings } = await database
-        .from('bookings')
-        .select('*')
-        .eq('operator_id', opId)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      const totalRevenue = bookings?.reduce((sum, b) => sum + Number(b.total_amount), 0) || 0;
-      const todayBookings = bookings?.filter(b => new Date(b.created_at) >= today) || [];
-      const todayRevenue = todayBookings.reduce((sum, b) => sum + Number(b.total_amount), 0);
-
-      const activeTrips = trips?.filter(t => t.status === 'active').length || 0;
-      const upcomingTrips = trips?.filter(t => new Date(t.departure_time) > new Date()).slice(0, 5) || [];
-
+      const response = await fetch('/api/operator/dashboard/stats', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('Unable to load operator dashboard');
+      const data = await response.json();
       setStats({
-        totalBuses: busesCount || 0,
-        totalTrips: trips?.length || 0,
-        totalBookings: bookings?.length || 0,
-        totalRevenue,
-        todayBookings: todayBookings.length,
-        todayRevenue,
-        activeTrips,
-        upcomingTrips: trips?.filter(t => new Date(t.departure_time) > new Date()).length || 0,
+        totalBuses: data.totalBuses,
+        totalTrips: data.totalTrips,
+        totalBookings: data.totalBookings,
+        totalRevenue: data.totalRevenue,
+        todayBookings: data.todayBookings,
+        todayRevenue: data.todayRevenue,
+        activeTrips: data.activeTrips,
+        upcomingTrips: data.upcomingTrips,
       });
-
-      setRecentBookings(bookings?.slice(0, 5) || []);
-      setUpcomingTrips(upcomingTrips);
+      setRecentBookings(data.recentBookings || []);
+      setUpcomingTrips(data.upcomingTripRows || []);
     } catch (error) {
       console.error('Error fetching stats:', error);
     }
@@ -104,7 +75,7 @@ export default function OperatorDashboardPage() {
     {
       label: 'Total Buses',
       value: stats.totalBuses.toString(),
-      change: '+2',
+      change: 'Current',
       positive: true,
       icon: Bus,
       color: 'from-blue-500 to-cyan-600',
@@ -120,7 +91,7 @@ export default function OperatorDashboardPage() {
     {
       label: 'Total Bookings',
       value: stats.totalBookings.toLocaleString(),
-      change: '+12%',
+      change: 'Unavailable',
       positive: true,
       icon: Ticket,
       color: 'from-green-500 to-emerald-600',
@@ -128,7 +99,7 @@ export default function OperatorDashboardPage() {
     {
       label: 'Total Revenue',
       value: `K ${formatCurrency(stats.totalRevenue)}`,
-      change: '+8.5%',
+      change: 'Unavailable',
       positive: true,
       icon: DollarSign,
       color: 'from-teal-500 to-cyan-600',

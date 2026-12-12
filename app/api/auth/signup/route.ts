@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { isDatabaseConfigured, pool } from '@/lib/db';
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth-server';
+import { isValidPassword } from '@/lib/auth-policy';
 
 export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
   const password = typeof body.password === 'string' ? body.password : '';
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10 || password.length > 72 || !name || name.length > 120) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isValidPassword(password) || !name || name.length > 120) {
     return NextResponse.json({ error: 'Enter a valid email, name, and password of at least 10 characters.' }, { status: 400 });
   }
 

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { database } from '@/lib/db-client';
 import { AdminLayout } from '@/components/admin-layout';
 import { DashboardStats } from '@/lib/types-extended';
 import { Booking } from '@/lib/types';
@@ -23,61 +22,23 @@ export default function AdminDashboardPage() {
 
   const fetchDashboardData = async () => {
     try {
-      // Fetch booking stats
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const { data: bookings } = await database
-        .from('bookings')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      const { count: totalBookings } = await database
-        .from('bookings')
-        .select('*', { count: 'exact', head: true });
-
-      const { count: todayBookingsCount } = await database
-        .from('bookings')
-        .select('*', { count: 'exact', head: true })
-        .gte('created_at', today.toISOString());
-
-      const { count: pendingRefundsCount } = await database
-        .from('refund_requests')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'pending');
-
-      const { count: operatorsCount } = await database
-        .from('operators')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_active', true);
-
-      const { count: agentsCount } = await database
-        .from('agents')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_active', true);
-
-      // Calculate revenue
-      const totalRevenue = bookings?.reduce((sum, b) => sum + Number(b.total_amount), 0) || 0;
-      const todayRevenue = bookings
-        ?.filter(b => new Date(b.created_at) >= today)
-        .reduce((sum, b) => sum + Number(b.total_amount), 0) || 0;
-
+      const response = await fetch('/api/admin/dashboard/stats', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('Unable to load dashboard');
+      const data = await response.json();
       setStats({
-        totalBookings: totalBookings || 0,
-        totalRevenue,
-        totalPassengers: bookings?.reduce((sum, b) => sum + b.seat_numbers.length, 0) || 0,
-        activeOperators: operatorsCount || 0,
-        activeAgents: agentsCount || 0,
-        pendingRefunds: pendingRefundsCount || 0,
-        totalWalletBalance: 0,
-        todayBookings: todayBookingsCount || 0,
-        todayRevenue,
-        monthlyGrowth: 12.5,
+        totalBookings: data.totalBookings,
+        totalRevenue: data.totalRevenue,
+        totalPassengers: data.totalPassengers,
+        activeOperators: data.activeOperators,
+        activeAgents: data.activeAgents,
+        pendingRefunds: data.pendingRefunds,
+        totalWalletBalance: data.totalWalletBalance,
+        todayBookings: data.todayBookings,
+        todayRevenue: data.todayRevenue,
+        monthlyGrowth: data.monthlyGrowth,
       });
-
-      setRecentBookings((bookings as Booking[]) || []);
-      setPendingRefunds(pendingRefundsCount || 0);
+      setRecentBookings((data.recentBookings as Booking[]) || []);
+      setPendingRefunds(data.pendingRefunds || 0);
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
     } finally {
@@ -97,15 +58,15 @@ export default function AdminDashboardPage() {
     {
       label: 'Total Revenue',
       value: formatCurrency(stats.totalRevenue),
-      change: '+12.5%',
-      positive: true,
+      change: stats.monthlyGrowth === null ? 'Unavailable' : `${stats.monthlyGrowth >= 0 ? '+' : ''}${stats.monthlyGrowth.toFixed(1)}%`,
+      positive: stats.monthlyGrowth === null ? true : stats.monthlyGrowth >= 0,
       icon: DollarSign,
       color: 'from-green-500 to-emerald-600',
     },
     {
       label: 'Total Bookings',
       value: stats.totalBookings.toLocaleString(),
-      change: '+8.2%',
+      change: 'Unavailable',
       positive: true,
       icon: Ticket,
       color: 'from-blue-500 to-indigo-600',
@@ -113,7 +74,7 @@ export default function AdminDashboardPage() {
     {
       label: 'Active Operators',
       value: stats.activeOperators.toString(),
-      change: '+2',
+      change: 'Current',
       positive: true,
       icon: Bus,
       color: 'from-orange-500 to-red-500',
@@ -121,7 +82,7 @@ export default function AdminDashboardPage() {
     {
       label: 'Active Agents',
       value: stats.activeAgents.toString(),
-      change: '+5',
+      change: 'Current',
       positive: true,
       icon: Users,
       color: 'from-teal-500 to-cyan-600',

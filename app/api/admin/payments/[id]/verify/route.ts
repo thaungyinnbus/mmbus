@@ -2,15 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
 import { reviewManualPayment, type PaymentDecision } from '@/lib/manual-payment-review';
+import { requirePermission } from '@/lib/rbac';
 
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
   }
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-  if (!['admin', 'super_admin'].includes(user.role)) {
-    return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
+  try { requirePermission(user, 'payments.manage'); } catch (error) {
+    return NextResponse.json({ error: error instanceof Error && error.message === 'UNAUTHORIZED' ? 'Authentication required.' : 'Forbidden.' }, { status: error instanceof Error && error.message === 'UNAUTHORIZED' ? 401 : 403 });
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.id)) {
     return NextResponse.json({ error: 'Invalid payment ID.' }, { status: 400 });
@@ -37,6 +37,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
   const client = await pool.connect();
   try {
+    if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     const result = await reviewManualPayment(client, {
       paymentId: params.id,
       reviewerId: user.id,

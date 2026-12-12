@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { isDatabaseConfigured, pool } from '@/lib/db';
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth-server';
+import { isValidPassword } from '@/lib/auth-policy';
 
 export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
@@ -13,6 +14,9 @@ export async function POST(request: NextRequest) {
   }
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isValidPassword(password)) {
+    return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
+  }
   const { rows } = await pool.query(
     `SELECT u.id, u.email, u.password_hash, u.phone, u.name, p.failed_login_attempts, p.locked_until
      FROM app_users u LEFT JOIN user_profiles p ON p.user_id = u.id

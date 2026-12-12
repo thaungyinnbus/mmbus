@@ -43,7 +43,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
-  const links = sidebarLinks.super_admin; // TODO: Based on role
+  const links = user?.role === 'super_admin' ? sidebarLinks.super_admin : sidebarLinks.admin;
 
   return (
     <div className="min-h-screen bg-slate-950">

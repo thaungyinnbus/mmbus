@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/use-auth';
 import { useLanguage } from '@/hooks/use-language';
@@ -11,9 +11,6 @@ import { Bus, Mail, Lock, Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-re
 
 export default function LoginPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const requestedRedirect = searchParams.get('redirect');
-  const redirect = requestedRedirect?.startsWith('/') && !requestedRedirect.startsWith('//') ? requestedRedirect : '/';
   const { signIn, loading: authLoading } = useAuth();
   const { t, language } = useLanguage();
 
@@ -34,7 +31,7 @@ export default function LoginPage() {
       setError(result.error);
       setLoading(false);
     } else {
-      router.push(redirect);
+      router.push(result.destination);
     }
   };
 

@@ -1,15 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/use-auth';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { Bus, Mail, Lock, Eye, EyeOff, User, Phone, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth-policy';
 
 export default function SignupPage() {
-  const router = useRouter();
   const { signUp } = useAuth();
 
   const [name, setName] = useState('');
@@ -32,8 +31,12 @@ export default function SignupPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      setError(`Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+      return;
+    }
+    if (password.length > PASSWORD_MAX_LENGTH) {
+      setError(`Password must be at most ${PASSWORD_MAX_LENGTH} characters`);
       return;
     }
 
@@ -61,8 +64,7 @@ export default function SignupPage() {
             </div>
             <h1 className="text-2xl font-bold text-white mb-3">Account Created!</h1>
             <p className="text-slate-400 mb-6">
-              We&apos;ve sent a confirmation email to <span className="text-white">{email}</span>.
-              Please verify your email to activate your account.
+              Your account <span className="text-white">{email}</span> was created successfully.
             </p>
             <Link
               href="/login"

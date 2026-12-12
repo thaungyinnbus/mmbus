@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { isDatabaseConfigured, pool } from '@/lib/db';
+import { getTenantScope, requirePermission, type AuthenticatedUser, type Permission } from '@/lib/rbac';
 
 const TABLES = new Set([
   'cities', 'operators', 'buses', 'routes', 'trips', 'seats', 'seat_locks', 'bookings',
@@ -13,6 +14,34 @@ const ADMIN_ROLES = new Set(['super_admin', 'admin']);
 const OPERATIONS = new Set(['select', 'update', 'delete']);
 const OPERATORS = new Set(['eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte']);
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+const TABLE_PERMISSIONS: Record<string, Permission> = {
+  cities: 'dashboard.view',
+  operators: 'operators.view',
+  buses: 'buses.view',
+  routes: 'trips.view',
+  trips: 'trips.view',
+  seats: 'trips.view',
+  seat_locks: 'trips.view',
+  bookings: 'bookings.view',
+  user_profiles: 'users.view',
+  roles: 'users.view',
+  wallets: 'wallets.view',
+  operator_users: 'operators.view',
+  agent_users: 'agents.view',
+  agents: 'agents.view',
+  refund_requests: 'refunds.view',
+  payment_gateways: 'gateways.manage',
+  commission_rules: 'commissions.view',
+  commission_payouts: 'commissions.view',
+  notifications: 'notifications.manage',
+  notification_templates: 'notifications.manage',
+  audit_logs: 'audit.view',
+  wallet_transactions: 'wallets.view',
+  cms_pages: 'cms.manage',
+  cms_settings: 'settings.view',
+  passengers: 'bookings.view',
+  payments: 'payments.view',
+};
 
 export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
@@ -25,20 +54,33 @@ export async function POST(request: NextRequest) {
 
     const user = await getCurrentUser();
     const isAdmin = !!user && ADMIN_ROLES.has(user.role);
+    const authenticated = user as AuthenticatedUser | null;
     const publicRead = body.operation === 'select' && PUBLIC_TABLES.has(body.table);
     if (!user && !publicRead) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-    if (user && !isAdmin && !publicRead && !['operator_admin', 'operator_staff', 'agent_admin', 'agent_staff', 'customer'].includes(user.role)) {
-      return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
+    if (authenticated && !publicRead) {
+      if (authenticated.role === 'customer') {
+        if (!['user_profiles', 'wallets'].includes(body.table)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
+      } else if (['operator_admin', 'operator_staff'].includes(authenticated.role)) {
+        if (!['operators', 'buses', 'trips', 'bookings'].includes(body.table)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
+      } else if (['agent_admin', 'agent_staff'].includes(authenticated.role)) {
+        if (!['agents', 'agent_users', 'bookings', 'wallets'].includes(body.table)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
+      } else {
+        const permission = TABLE_PERMISSIONS[body.table];
+        try {
+          requirePermission(authenticated, permission);
+        } catch {
+          return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
+        }
+      }
     }
-    if (user && !isAdmin && !publicRead) {
-      const roleTables: Record<string, string[]> = {
-        operator_admin: ['operators', 'buses', 'trips', 'bookings'],
-        operator_staff: ['operators', 'buses', 'trips', 'bookings'],
-        agent_admin: ['agents', 'agent_users', 'bookings', 'wallets'],
-        agent_staff: ['agents', 'agent_users', 'bookings', 'wallets'],
-        customer: ['user_profiles', 'wallets'],
-      };
-      if (!roleTables[user.role]?.includes(body.table)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
+    if (body.operation === 'update') {
+      if (!authenticated) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+      if (body.table === 'payment_gateways') {
+        try { requirePermission(authenticated, 'gateways.manage'); } catch { return NextResponse.json({ error: 'Forbidden.' }, { status: 403 }); }
+      }
+      if (body.table === 'refund_requests') {
+        try { requirePermission(authenticated, 'refunds.manage'); } catch { return NextResponse.json({ error: 'Forbidden.' }, { status: 403 }); }
+      }
     }
     if (body.operation !== 'select' && (!user || !isAdmin)) return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
 
@@ -69,23 +111,23 @@ export async function POST(request: NextRequest) {
     };
     filters.forEach(addFilter);
 
-    if (user && !isAdmin && ['operator_admin', 'operator_staff'].includes(user.role)) {
-      if (!user.operatorId) return NextResponse.json({ error: 'No operator account is assigned.' }, { status: 403 });
-      if (['operators', 'buses', 'trips', 'bookings'].includes(body.table)) {
-        values.push(user.operatorId);
-        conditions.push(`"${body.table === 'operators' ? 'id' : 'operator_id'}" = $${values.length}`);
+    if (authenticated && !isAdmin) {
+      if (['operators', 'buses', 'trips', 'bookings', 'agents', 'agent_users', 'wallets'].includes(body.table)) {
+        try {
+          const scope = getTenantScope(authenticated, body.table);
+          if (scope) {
+            values.push(scope.value);
+            conditions.push(`"${scope.column}" = $${values.length}`);
+          }
+        } catch (error) {
+          const message = error instanceof Error && error.message === 'NO_OPERATOR'
+            ? 'No operator account is assigned.'
+            : error instanceof Error && error.message === 'NO_AGENT'
+              ? 'No agent account is assigned.'
+              : 'Forbidden.';
+          return NextResponse.json({ error: message }, { status: 403 });
+        }
       }
-    }
-    if (user && !isAdmin && ['agent_admin', 'agent_staff'].includes(user.role)) {
-      if (!user.agentId) return NextResponse.json({ error: 'No agent account is assigned.' }, { status: 403 });
-      if (['agents', 'agent_users', 'bookings', 'wallets'].includes(body.table)) {
-        values.push(user.agentId);
-        conditions.push(`"${body.table === 'agents' ? 'id' : 'agent_id'}" = $${values.length}`);
-      }
-    }
-    if (user && !isAdmin && body.table === 'wallets' && user.role === 'customer') {
-      values.push(user.id);
-      conditions.push(`"user_id" = $${values.length}`);
     }
 
     if (body.table === 'seat_locks' && body.operation === 'select') conditions.push('expires_at > now()');
@@ -98,7 +140,18 @@ export async function POST(request: NextRequest) {
         return `"${order.column}" ${order.ascending === false ? 'DESC' : 'ASC'}`;
       }).join(', ') : '';
       const limit = Number.isInteger(body.limit) ? Math.min(Math.max(body.limit, 0), 500) : 250;
-      const selectedColumns = body.table === 'seat_locks' ? 'id, seat_id, trip_id, locked_at, expires_at, created_at' : body.table === 'cms_settings' ? 'setting_key AS key, setting_value AS value' : '*';
+      const selectedColumns =
+        body.table === 'seat_locks'
+          ? 'id, seat_id, trip_id, locked_at, expires_at, created_at'
+          : body.table === 'cms_settings'
+            ? 'setting_key AS key, setting_value AS value'
+            : body.table === 'user_profiles'
+              ? 'id, user_id, role_id, company_name, phone_verified, email_verified, two_factor_enabled, avatar_url, address, city, country, timezone, language, notification_preferences, is_active, last_login_at, last_login_ip, failed_login_attempts, locked_until, created_at, updated_at'
+              : body.table === 'wallets'
+                ? 'id, user_id, operator_id, agent_id, wallet_type, balance, frozen_balance, currency, is_active, min_balance, max_balance, created_at, updated_at'
+                : body.table === 'agents'
+                  ? 'id, agent_code, company_name, contact_person, email, phone, address, city, commission_rate, credit_limit, is_active, is_verified, verified_at, created_at, updated_at'
+                  : '*';
       const { rows } = await pool.query(`SELECT ${selectedColumns} FROM "${body.table}"${where}${orderBy ? ` ORDER BY ${orderBy}` : ''} LIMIT ${limit}`, values);
       const data = await attachRelations(body.table, rows, isAdmin);
       return NextResponse.json({ data, count: countResult?.rows[0]?.count ?? null });
@@ -152,7 +205,7 @@ async function attachRelations(table: string, rows: any[], includePaymentDetails
   }
   if (table === 'user_profiles') {
     const roleIds = Array.from(new Set(rows.map(row => row.role_id).filter(Boolean)));
-    const roles = roleIds.length ? await pool.query('SELECT * FROM roles WHERE id = ANY($1::uuid[])', [roleIds]) : { rows: [] };
+    const roles = roleIds.length ? await pool.query('SELECT id, name, display_name, description, level, is_system, permissions, created_at, updated_at FROM roles WHERE id = ANY($1::uuid[])', [roleIds]) : { rows: [] };
     const roleById = new Map(roles.rows.map(row => [row.id, row]));
     return rows.map(row => ({ ...row, roles: roleById.get(row.role_id) ?? null, role: roleById.get(row.role_id) ?? null }));
   }
