@@ -84,7 +84,7 @@ className = "text-slate-400 hover:text-teal-400 text-sm transition-colors"
   <h4 className="text-white font-semibold mb-4" > { t('contactUs') } </h4>
     < ul className = "space-y-3" >
       <li>
-      <a href="tel:09777111811" className = "flex items-center gap-2 text-slate-400 hover:text-teal-400 text-sm transition-colors" >
+      <a href="tel:09 4040 40008" className = "flex items-center gap-2 text-slate-400 hover:text-teal-400 text-sm transition-colors" >
         <Phone className="h-4 w-4 flex-shrink-0" />
                   09 4040 40008
   </a>
@@ -96,7 +96,7 @@ className = "text-slate-400 hover:text-teal-400 text-sm transition-colors"
 </a>
   </li>
   < li >
-  <a href="https://m.me/MMBusTicket" target = "_blank" rel = "noopener" className = "flex items-center gap-2 text-slate-400 hover:text-blue-400 text-sm transition-colors" >
+  <a href="https://t.me/dawnamyine" target = "_blank" rel = "noopener" className = "flex items-center gap-2 text-slate-400 hover:text-blue-400 text-sm transition-colors" >
     <Facebook className="h-4 w-4 flex-shrink-0" />
     { language === 'my' ? 'Messenger ပံ့ပိုးမှု' : 'Messenger Support'}
 </a>

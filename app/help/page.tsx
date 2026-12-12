@@ -107,7 +107,7 @@ export default function HelpPage() {
   {/* Contact Cards */ }
   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12" >
     <a
-              href="tel:09777111811"
+              href="tel:09 4040 40008"
   className = "bg-slate-900/60 backdrop-blur-sm rounded-xl border border-slate-700/50 p-6 hover:border-orange-500/50 transition-all group"
     >
     <div className="flex items-center gap-4" >
@@ -122,7 +122,7 @@ export default function HelpPage() {
               </a>
 
               < a
-  href = "https://m.me/MMBusTicket"
+  href = "https://t.me/dawnamyine"
   target = "_blank"
   rel = "noopener"
   className = "bg-slate-900/60 backdrop-blur-sm rounded-xl border border-slate-700/50 p-6 hover:border-teal-500/50 transition-all group"
