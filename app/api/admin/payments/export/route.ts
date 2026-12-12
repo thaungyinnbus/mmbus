@@ -5,6 +5,9 @@ import { csvCell } from '@/lib/manual-payment';
 
 const paymentStatuses = new Set(['pending', 'under_review', 'verified', 'rejected', 'expired', 'all']);
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(request: NextRequest) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: 'DATABASE_URL is not configured.' }, { status: 503 });
